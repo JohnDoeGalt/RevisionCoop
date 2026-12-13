@@ -16,7 +16,8 @@ var string HostGuns[8];     // the host's
 var int Phase, PhaseAt;
 var ScriptedPawn Target;
 var CoopPlayer Shooter;
-var DeusExWeapon W, W2;
+var DeusExWeapon W, W2, W3;
+var ScriptedPawn Foe;
 var int Health0, Health1, Ammo0;
 var vector Spot;
 var DeusExProjectile Shot;
@@ -234,10 +235,13 @@ function bool SwitchAmmo( int s )
 	return false;
 }
 
-// S-17: a weapon spawned after the start (a crate's), of a kind the client has: taken
-// once (its rounds added, it is gone), not twice.
+// S-17: a weapon spawned after the start (a crate's), of a kind the client has: its rounds are taken once and it
+// stays where it lies, empty, for a teammate who has none (the user, 2026-12-13); a searched body's too.
 function bool TakeTwice( int s )
 {
+	local Inventory Item;
+	local bool bOk;
+
 	switch ( s )
 	{
 		case 0:
@@ -246,10 +250,13 @@ function bool TakeTwice( int s )
 			break;
 		case 1:
 			Ammo0 = AmmoOf( W );
+			Health0 = W2.PickupAmmoCount;
 			Log( "RevNetTest: take twice: a new pistol holds" @ W2.PickupAmmoCount @ "(class:" @ W2.default.PickupAmmoCount $ ") stays=" $ W2.bWeaponStay, 'RevNet' );
 			Remote.FrobTarget = W2;
 			Remote.HandleItemPickup( W2 );
 			Log( "RevNetTest: take twice: first: 10mm" @ Ammo0 @ "->" @ AmmoOf( W ) @ "pistol on the floor gone=" $ (W2==None || W2.bDeleteMe), 'RevNet' );
+			bOk = Live( W2 ) && W2.Owner==None && W2.PickupAmmoCount==0 && AmmoOf( W )==Ammo0 + Health0 && Health0>0;
+			Verdict( "a gun of a kind the player has gives its rounds and stays on the floor, empty", bOk );
 			break;
 		case 2:
 			Ammo0 = AmmoOf( W );
@@ -259,10 +266,61 @@ function bool TakeTwice( int s )
 				Remote.HandleItemPickup( W2 );
 			}
 			Log( "RevNetTest: take twice: second: 10mm" @ Ammo0 @ "->" @ AmmoOf( W ), 'RevNet' );
+			Verdict( "the emptied gun gives nothing more and stays", Live( W2 ) && W2.Owner==None && AmmoOf( W )==Ammo0 );
+			// A character with a pistol, for its body.
+			Spot = Remote.Location + vector(Remote.Rotation) * 150;
+			Foe = Spawn( class<ScriptedPawn>( DynamicLoadObject( "DeusEx.Terrorist", class'Class' ) ),,, Spot );
+			if ( Foe!=None )
+				Spawn( class<Inventory>( DynamicLoadObject( "DeusEx.WeaponPistol", class'Class' ) ),,, Spot ).GiveTo( Foe );
+			break;
+		case 3:
+			if ( Foe!=None )
+			{
+				Foe.Health = -10;
+				Foe.Died( Remote, 'Shot', Foe.Location );
+			}
+			break;
+		case 5:
+			Body = None;
+			foreach RadiusActors( class'DeusExCarcass', Body, 200, Spot )
+				break;
+			W3 = None;
+			if ( Body!=None )
+				for ( Item=Body.Inventory; Item!=None; Item=Item.Inventory )
+					if ( Item.Class==W.Class )
+						W3 = DeusExWeapon(Item);
+			Ammo0 = AmmoOf( W );
+			if ( W3!=None )
+				Log( "RevNetTest: take twice: the body" @ Body @ "carries" @ W3 @ "rounds" @ W3.PickupAmmoCount, 'RevNet' );
+			Remote.FrobTarget = Body;
+			Remote.DoFrob( Remote, None );
+			bOk = Live( W3 ) && W3.Owner==None && W3.IsInState('Pickup') && W3.PickupAmmoCount==0 && AmmoOf( W )>Ammo0;
+			Log( "RevNetTest: take twice: body searched: 10mm" @ Ammo0 @ "->" @ AmmoOf( W ) @ "its pistol live=" $ Live( W3 ), 'RevNet' );
+			Verdict( "a searched body's gun of a kind the player has gives its rounds and lies by the body, empty", bOk );
+			break;
+		case 6:
+			// The client has no pistol now: the empty one on the floor is still there to take.
 			Discard( Remote, W );
+			Remote.FrobTarget = W2;
+			Remote.HandleItemPickup( W2 );
+			Verdict( "an emptied gun can be taken by a player who has none", Live( W2 ) && W2.Owner==Remote );
+			Discard( Remote, W2 );
+			if ( Live( W3 ) && W3.Owner==None )
+				W3.Destroy();
+			if ( Live( Body ) )
+				Body.Destroy();
+			Body = None;
 			return true;
 	}
 	return false;
+}
+
+function Verdict( string What, bool bOk )
+{
+	if ( bOk )
+		Log( "RevNetTest: CHECK" @ What @ "ok", 'RevNet' );
+	else
+		Log( "RevNetTest: CHECK" @ What @ "BAD", 'RevNet' );
 }
 
 // S-02: a rocket into open space: its speed, and still flying after 5 seconds.

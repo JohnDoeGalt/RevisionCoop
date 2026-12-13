@@ -466,6 +466,8 @@ function DoFrob( Actor Frobber, Inventory frobWith )
 	if ( G!=None && (Keypad(FrobTarget)!=None || Body!=None || Dart!=None || class'CoopWorld'.static.HackedSwitch( FrobTarget )) )
 	{
 		G.BeginSinglePlayerRules();
+		if ( Body!=None )
+			LeaveGuns( Body );
 		Super.DoFrob( Frobber, frobWith );
 		G.EndSinglePlayerRules();
 		if ( Body!=None && Body.bDeleteMe && ShownBody==None && class'CoopCarriedBody'.static.IsCarrying( Self ) )
@@ -692,6 +694,69 @@ function Actor TwinTarget( Actor A )
 	return T;
 }
 
+// A gun with a clip, of a kind this player has: its rounds are taken and it stays where it lies, empty, for a
+// teammate who has none (the user, 2026-12-13: "just grab the ammo from weapons on the ground and not make the
+// weapon go away"). The game adds them and deletes it. A grenade and the like is its own round: as it was.
+function bool LeavesGun( DeusExWeapon W )
+{
+	return W!=None && !W.bHandToHand && W.ReloadCount>0 && FindInventoryType( W.Class )!=None;
+}
+
+// As many as this player can carry; the rest stay in it.
+function int TakeRounds( DeusExWeapon W )
+{
+	local DeusExWeapon Mine;
+	local class<Ammo> Kind;
+	local Ammo A;
+	local int N;
+
+	Mine = DeusExWeapon(FindInventoryType( W.Class ));
+	Kind = Mine.AmmoNames[0]; // (the kind it comes with, as DeusExWeapon.HandlePickupQuery)
+	if ( Kind==None )
+		Kind = Mine.AmmoName;
+	A = Ammo(FindInventoryType( Kind ));
+	if ( A==None )
+		return 0;
+	N = Min( W.PickupAmmoCount, A.MaxAmmo - A.AmmoAmount );
+	if ( N<=0 )
+		return 0;
+	A.AddAmmo( N );
+	W.PickupAmmoCount -= N;
+	ClientMessage( A.PickupMessage @ A.itemArticle @ A.itemName, 'Pickup' );
+	W.PlaySound( W.PickupSound );
+	UpdateAmmoBeltText( A );
+	return N;
+}
+
+// A searched body's (DeusExCarcass.Frob deletes it as well): laid by the body first, with what it held
+// (Weapon.DropFrom empties it).
+function LeaveGuns( DeusExCarcass Body )
+{
+	local Inventory Item, Next;
+	local DeusExWeapon W;
+	local vector At;
+	local int N;
+	local CoopClient Helper;
+
+	for ( Item=Body.Inventory; Item!=None; Item=Next )
+	{
+		Next = Item.Inventory;
+		W = DeusExWeapon(Item);
+		if ( !LeavesGun( W ) )
+			continue;
+		// What single-player's dropped gun holds (the body's own rule gave nothing here: no ammo travels with it).
+		N = W.PickupAmmoCount;
+		foreach AllActors( class'CoopClient', Helper )
+			N = Helper.DroppedAmmo( W );
+		Body.DeleteInventory( W );
+		At = Body.Location + VRand() * Body.CollisionRadius;
+		At.Z = Body.Location.Z;
+		W.DropFrom( At );
+		W.PickupAmmoCount = N;
+		TakeRounds( W );
+	}
+}
+
 function bool HandleItemPickup( Actor FrobTarget, optional bool bSearchOnly )
 {
 	local DeusExWeapon W;
@@ -701,6 +766,14 @@ function bool HandleItemPickup( Actor FrobTarget, optional bool bSearchOnly )
 
 	FrobTarget = TwinTarget( FrobTarget ); // (called straight: ParseRightClick's is twinned already)
 	W = DeusExWeapon(FrobTarget);
+	if ( W!=None && W.Owner==None && LeavesGun( W ) )
+	{
+		if ( W.PickupAmmoCount<=0 )
+			ClientMessage( Sprintf( CanCarryOnlyOne, W.itemName ) );
+		else if ( TakeRounds( W )==0 )
+			ClientMessage( TooMuchAmmo );
+		return false;
+	}
 	bEmpty = W!=None && W.PickupAmmoCount==0;
 	// (A right click's pickup is a bSearchOnly one too: ParseRightClick.)
 	if ( CoopGameInfo(Level.Game)!=None && class'CoopGameInfo'.static.IsSharedFind( FrobTarget ) )
