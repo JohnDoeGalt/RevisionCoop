@@ -121,7 +121,8 @@ else { Write-Host "Built the Mech's armour and arm cannon from your game files."
 
 # The ini: the release's, with the player's display and sound settings (from the co-op ini being
 # replaced, else from Revision's).
-$display = @("WinDrv.WindowsClient", "D3D9Drv.D3D9RenderDevice", "D3DDrv.D3DRenderDevice", "OpenGLDrv.OpenGLRenderDevice", "RGalaxy.GalaxyAudioSubsystem", "ALAudio.ALAudioSubsystem")
+# (WinDrvLite.WindowsClientLite is the one the co-op ini runs: the testers, 2026-12-12, "I think it was the resolution".)
+$display = @("WinDrv.WindowsClient", "WinDrvLite.WindowsClientLite", "D3D9Drv.D3D9RenderDevice", "D3DDrv.D3DRenderDevice", "OpenGLDrv.OpenGLRenderDevice", "RGalaxy.GalaxyAudioSubsystem", "ALAudio.ALAudioSubsystem")
 $ini = Join-Path $net "RevNet.ini"
 $oldIni = Join-Path $net "RevNet.ini.previous"
 if (Test-Path $ini) { Copy-Item $ini $oldIni -Force }

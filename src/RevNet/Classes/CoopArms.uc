@@ -20,6 +20,7 @@ var Cloud Gas[128];            // (host) clouds whose damage beat is ours (Cloud
 var float GasNext[128];
 var Inventory Carried[256];    // (host) what bodies carried a tick ago, and where (Bodies)
 var vector CarriedAt[256];
+var DeusExCarcass CarriedBy[256];
 var int NumCarried;
 var DeusExWeapon Asked[32];    // (client) own weapons whose host values were asked for (Weapons)
 var string AskedMods[32];
@@ -188,7 +189,9 @@ function Bodies()
 		Item = Carried[i];
 		if ( Item==None || Item.bDeleteMe || Item.Owner!=None || Item.IsInState('Pickup') )
 			continue;
-		if ( Item.bIsAmmo || Item.IsA('DataVaultImage') )
+		// Its body still there: a search added it to the searcher's stack and left this one nobody's (it then
+		// fell out as a second medkit, CoopTestDropAway part 4).
+		if ( Item.bIsAmmo || Item.IsA('DataVaultImage') || (CarriedBy[i]!=None && !CarriedBy[i].bDeleteMe) )
 		{
 			Item.Destroy(); // (single-player too: only ammo in a weapon is kept)
 			continue;
@@ -210,6 +213,7 @@ function Bodies()
 			{
 				Carried[NumCarried] = Item;
 				CarriedAt[NumCarried] = Body.Location;
+				CarriedBy[NumCarried] = Body;
 				NumCarried++;
 			}
 }

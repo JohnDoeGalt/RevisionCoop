@@ -49,6 +49,9 @@ function Run( int t )
 		// (Playtest 2026-11-20: on a map change the client "spawns drunk", in the wrong place, "reverts to old
 		// state": what it has when it leaves, and where the map's own way leads.)
 		Remote.Credits = 777;
+		// (The owner, 2026-12-12: "he would get drunk again after no longer being drunk due to a location change".
+		// Six seconds of drink, gone before the team leaves at t=9... on the client's own machine.)
+		Remote.drugEffectTimer = 3;
 		Arrival( "leaving the Island" );
 		SetStage( 1 );
 	}
@@ -66,6 +69,10 @@ function Run( int t )
 	{
 		SetStage( 3 );
 		Arrival( "back on the Island" );
+		if ( Remote.drugEffectTimer<=0 )
+			Log( "RevNetTest: CHECK a drink worn off before a map change stays worn off ok", 'RevNet' );
+		else
+			Log( "RevNetTest: CHECK a drink worn off before a map change stays worn off BAD", 'RevNet' );
 		Log( "RevNetTest: revisit: client in the game health=" $ Remote.Health
 			@ "removed NPC back=" $ (FindNPC('UNATCOTroop1')!=None)
 			@ "killed NPC back=" $ (FindNPC(Victim)!=None)

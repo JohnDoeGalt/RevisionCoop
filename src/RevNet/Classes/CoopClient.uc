@@ -88,6 +88,8 @@ simulated event Tick( float DeltaTime )
 		}
 		Turrets();
 		Cameras();
+		KeepDropped();
+		SoberUp( DeltaTime );
 		if ( Level.TimeSeconds>=NextLaserCheck )
 		{
 			NextLaserCheck = Level.TimeSeconds + 1.0;   // (as RevPawnHook's LaserCheckTimer)
@@ -205,6 +207,36 @@ function KeepWeather( bool bSounds )
 // Host: world rules the deathmatch code changes every tick. This ticks after
 // the map's actors (it is spawned later), so it sets up their next tick.
 // ----------------------------------------------------------------------
+
+// Drink and drugs wear off in the player's own tick (DeusExPlayer.DrugEffects, from PlayerTick), which the host
+// never runs for a client's player: its time there stayed as high as it ever got, travelled with the player, and
+// made the client drunk again on every map reached (the testers, 2026-11-20: "spawns drunk"; CoopTestRevisit).
+// ponytail: plain seconds, not the faster wearing off an augmentation gives; the client's own count ends it on screen.
+function SoberUp( float DeltaTime )
+{
+	local Pawn P;
+	local DeusExPlayer Pl;
+
+	for ( P=Level.PawnList; P!=None; P=P.nextPawn )
+	{
+		Pl = DeusExPlayer(P);
+		if ( Pl!=None && Pl.drugEffectTimer>0 && NetConnection(Pl.Player)!=None )
+			Pl.drugEffectTimer = FMax( 0, Pl.drugEffectTimer - DeltaTime );
+	}
+}
+
+// A weapon dropped in a net game is gone after five seconds (deathmatch's rule, Weapon.DropFrom and BecomePickup:
+// bTossedOut, LifeSpan 5); single-player's stays. The testers, 2026-12-12: "if we dropped something and walked
+// away the item did disappear ... the combat knife and baton" (CoopTestDropAway, part 3). Picked up again inside
+// the five seconds it kept that life in the player's hands.
+function KeepDropped()
+{
+	local Weapon W;
+
+	foreach AllActors( class'Weapon', W )
+		if ( W.LifeSpan>0 )
+			W.LifeSpan = 0;
+}
 
 // Turrets: deathmatch disables one without a "safe target" and only ever aims at
 // players. Each gets one, and the target single-player picks: the turret takes it
